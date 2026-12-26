@@ -10,16 +10,20 @@ JanaSetu follows a **modular monolith** architecture separating presentation (`f
 flowchart LR
     Citizen["Citizen / Visitor / Staff Browser"]
     subgraph FE["Frontend (React + TypeScript + Vite)"]
-        UI["Pages & Components\n(Tailwind, Leaflet, Recharts)"]
+        UI["Pages & Components\n(Tailwind, Leaflet, Recharts, AI Hub)"]
         Ctx["AuthContext · LanguageContext\nNotificationContext"]
         API["services/* (native fetch wrapper)"]
     end
 
     subgraph BE["Backend (Python + FastAPI — /api/v1)"]
-        Routers["api/v1/* Routers\n(Auth, Pydantic v2 DTOs)"]
-        Services["services/* Business Logic\n(Scope, State, Routing, Priority, CV, Notif)"]
+        Routers["api/v1/* Routers (19 sub-routers)\n(Auth, Pydantic v2 DTOs)"]
+        Services["services/* Business Logic\n(Scope, State, Routing, Priority, CV, Notif, AI)"]
         Repos["repositories/* SQL/ORM"]
         Models["models/entities.py (27 tables)"]
+    end
+
+    subgraph AI["Optional External LLM (Backend Only)"]
+        Gem["Google Gemini Interactions API\n(fallback when unset/unavailable)"]
     end
 
     subgraph SB["Supabase (Managed Services)"]
@@ -39,16 +43,18 @@ flowchart LR
     Ctx -->|Sign in / getSession| Auth
     Routers -.->|Fetch public JWKS| Auth
     Services -->|Service-role backend only| Store
+    Services -.->|HTTPS when GEMINI_API_KEY set| Gem
 ```
 
 ## 2. Frontend Architecture
 
-- **Framework:** React `18.3.1`, TypeScript `5.9.3`, Vite `6.4.6`, Tailwind CSS `3.4.17`, React Router `6.28.0`.
-- **Provider Hierarchy** (`frontend/src/App.tsx`): `AuthProvider` → `LanguageProvider` → `NotificationProvider` → `BrowserRouter` → `PublicLayout` → routes.
+- **Framework:** React `18.3.1`, TypeScript, Vite `6.4.6`, Tailwind CSS `3.4.17`, React Router `6.28.0`.
+- **Provider Hierarchy** (`frontend/src/App.tsx`): `AuthProvider` → `LanguageProvider` → `NotificationProvider` → `BrowserRouter` → `PublicLayout` (globally mounts a single `<CivicAssistantWidget />`) → routes.
 - **API Layer:** Centralized `apiRequest()` in `frontend/src/services/api.ts` using native `fetch()` (no Axios), attaching the active Bearer JWT automatically and normalizing backend error envelopes into `ApiClientError`.
-- **Key Domain Services:** `authService`, `issueService`, `govService`, `publicService`, `adminService`, `notificationService`, `taxonomyService`.
+- **Key Domain Services:** `authService`, `issueService`, `govService`, `publicService`, `adminService`, `notificationService`, `taxonomyService`, `assistantService`, `complaintAnalyzerService`, `visualAnalyzerService`, `predictionService`.
 - **Maps & Analytics:** Leaflet `1.9.4` + OpenStreetMap (XSS-safe DOM node popups) and Recharts `3.11.3`.
-- **i18n:** Zero-dependency `en`/`ta` dictionaries (`src/i18n/`) with `Noto Sans Tamil` web font stack, `document.documentElement.lang` syncing, visitor `localStorage`, and authoritative backend `PATCH /api/v1/me` persistence.
+- **i18n:** Zero-dependency `en`/`ta` dictionaries (`src/i18n/`: `nav`, `aiHub`, `prediction`, `assistant`, `analyzer`, `visual` at 100% key parity) with `Noto Sans Tamil` web font stack, `document.documentElement.lang` syncing, visitor `localStorage`, and authoritative backend `PATCH /api/v1/me` persistence.
+- **Unified AI Dashboard (`/gov/ai`):** `GovAIDashboardPage.tsx` (protected for all 6 government roles via `ProtectedRoute`, linked from `GovPortalNav`) reuses `openCivicAssistant()` (Module 15), presents Modules 16–17 honestly as citizen-intake-only informational cards without mounting unauthorized analyzers, and embeds `<CivicPredictionSection />` (Module 18) strictly when `analytics:view_scoped` is held (showing a permission-required notice with zero prediction API calls for `dept_operator`, and retaining redaction for `platform_admin`). API status uses `useHealth()` strictly for backend reachability — never inferring live Gemini uptime.
 
 ## 3. Backend Architecture (4-Layer Modular Monolith)
 
@@ -67,6 +73,8 @@ flowchart LR
    - `admin_service.py` & `intelligence_service.py`: Redacted scoped audit logs, jurisdiction rules, recurring/hotspot/asset intelligence.
    - `notification_service.py`: Owner-scoped in-app notifications (`commit=False` for caller transaction atomicity) & scoped reviewer resolver.
    - `storage_service.py`: Backend-only `httpx` client for Supabase private Storage (`x-upsert: false`, 60–300 s signed URLs).
+   - **Shared AI Foundation (`llm_provider.py`, `ai_safety.py`):** Reusable Gemini Interactions API client (text + structured JSON + image bytes), secret scrubbing, untrusted-input sanitization, and per-user in-memory `SlidingWindowRateLimiter`.
+   - **AI Domain Services (Read-Only, Zero New DB Tables):** `ai_assistant_service.py` + `ai_knowledge_base.py` (Module 15), `complaint_analyzer_service.py` (Module 16), `visual_analyzer_service.py` (Module 17), and `prediction_service.py` (Module 18 — pure-Python deterministic trends, `civic_prediction_v1` heuristic scoring, honest `insufficient_data`, optional anonymized narrative).
 3. **`app/repositories/`** — Parameterized SQLAlchemy 2.0 queries (zero raw interpolated SQL).
 4. **`app/models/entities.py`** — Portable 27-table ORM schema compatible with PostgreSQL and SQLite.
 
@@ -162,4 +170,4 @@ flowchart LR
 
 - **Notifications:** Relational in-app only (`notifications` table); `ExternalNotificationAdapter` protocol seam reserved for deferred email/SMS/push (`FR-ACC-05`). Workflow calls pass `commit=False` so rollbacks remove orphaned notifications.
 - **Security Boundaries:** Frontend route guards (`ProtectedRoute`) improve UX only; all auth, RBAC, scope, ownership, redaction, and state checks run strictly inside FastAPI.
-- **Production Deployment Architecture:** Vercel serves static Vite output (`frontend/vercel.json` with SPA rewrite & security headers) → HTTPS calls to Render FastAPI web service (`backend/render.yaml`, `APP_ENV=production`, `DEMO_AUTH_ENABLED=false`, fail-fast PostgreSQL check) → Supabase (`JanaSetu-India` PostgreSQL + Auth + private Storage).
+- **Production Deployment Architecture:** Vercel serves static Vite output (`frontend/vercel.json` with SPA rewrite & security headers) → HTTPS calls to Render FastAPI web service (`backend/render.yaml`, `APP_ENV=production`, `DEMO_AUTH_ENABLED=false`, public OpenAPI docs disabled, fail-fast PostgreSQL check, optional `GEMINI_API_KEY` via `sync: false`) → Supabase (`JanaSetu-India` PostgreSQL + Auth + private Storage). No Redis, Kafka, Docker, or separate microservices are currently implemented.

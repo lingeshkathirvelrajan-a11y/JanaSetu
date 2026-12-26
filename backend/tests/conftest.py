@@ -17,6 +17,8 @@ TEST_SUPABASE_URL = "https://mockproject.supabase.co"
 TEST_SUPABASE_ISSUER = f"{TEST_SUPABASE_URL}/auth/v1"
 TEST_JWT_SECRET = "test-only-legacy-hs256-secret-not-prod-32chars"
 TEST_DEMO_SECRET = "test-only-demo-secret-different-from-legacy-32c"
+TEST_DEMO_ADMIN_EMAIL = "admin@janasetu.demo"
+TEST_DEMO_ADMIN_PASSWORD = "JanaSetu@Admin2027"
 TEST_ES256_KID = "test-es256-kid-001"
 
 
@@ -58,6 +60,9 @@ def test_env(monkeypatch: pytest.MonkeyPatch) -> Generator[Path, None, None]:
         monkeypatch.setenv("SUPABASE_JWT_SECRET", TEST_JWT_SECRET)
         monkeypatch.setenv("DEMO_AUTH_ENABLED", "true")
         monkeypatch.setenv("DEMO_JWT_SECRET", TEST_DEMO_SECRET)
+        monkeypatch.setenv("DEMO_ADMIN_EMAIL", TEST_DEMO_ADMIN_EMAIL)
+        monkeypatch.setenv("DEMO_ADMIN_PASSWORD", TEST_DEMO_ADMIN_PASSWORD)
+        monkeypatch.setenv("DEMO_ADMIN_TARGET_EMAIL", "platform.demo@janasetu.local")
 
         from app.core.config import get_settings
         from app.core.database import Base, get_session_factory, init_engine

@@ -1,4 +1,4 @@
-# JanaSetu — Technical Interview Preparation (32 Q&As)
+# JanaSetu — Technical Interview Preparation (36 Q&As)
 
 Every answer below reflects the **actual verified implementation** in `D:\JanaSetu`.
 
@@ -104,14 +104,28 @@ Walking ancestor regions up to depth 8 (with cycle protection): (1) `exact_asset
 
 ### Testing & Deployment
 
-**29. How are your 180 Pytest tests isolated from live Supabase?**  
-`conftest.py` creates a fresh temporary SQLite DB per test, generates throwaway EC P-256 and HS256 test keys, mocks `PyJWKClient`, and monkeypatches `storage_service` — zero network calls or live DB writes.
+**29. How are your backend Pytest tests isolated from live Supabase?**
+`conftest.py` creates a fresh temporary SQLite DB per test, generates throwaway EC P-256 and HS256 test keys, mocks `PyJWKClient`, and monkeypatches `storage_service` and Gemini calls — zero external network calls or live DB writes.
 
-**30. How do your Playwright E2E tests stay safe from production data?**  
+**30. How do your Playwright E2E tests stay safe from production data?**
 `backend/tests/e2e_server.py` runs strictly on `127.0.0.1:8001` with a fresh temp SQLite DB, empty Supabase vars, offline demo secret, and an in-memory Storage mock, paired with a dedicated Vite server on `127.0.0.1:4173`.
 
-**31. What real bug did Playwright catch that static inspection missed?**  
-Playwright caught a real horizontal overflow at `1280px` desktop when Tamil was active on `/notifications` (`scrollWidth=1336 > clientWidth=1280`), plus two timing-dependent strict-mode selector collisions once async dashboard/timeline requests resolved.
+**31. What real bug did Playwright catch that static inspection missed?**
+Playwright caught a real horizontal overflow at `1280px` desktop when Tamil was active on `/notifications` (`scrollWidth=1336 > clientWidth=1280`), plus timing-dependent strict-mode selector collisions once async dashboard/timeline/dialog components rendered.
 
-**32. What remains before going live on Vercel and Render?**  
-Initializing Git and pushing to GitHub, creating the Render Web Service (`backend/render.yaml`) and Vercel project (`frontend/vercel.json`), configuring manual `sync: false` secrets & exact HTTPS `CORS_ORIGINS`, updating Supabase Auth Redirect URLs, adding HTTP rate limiting before untrusted public traffic, and reviewing the `react-router-dom` `6.x` → `7.x` advisory upgrade.
+**32. What remains before going live on Vercel and Render?**
+Creating the Render Web Service (`backend/render.yaml`) and Vercel project (`frontend/vercel.json`), configuring manual `sync: false` secrets (including optional `GEMINI_API_KEY`) & exact HTTPS `CORS_ORIGINS`, updating Supabase Auth Redirect URLs, adding distributed/global HTTP rate limiting, running `pip-audit`, and reviewing the `react-router-dom` `6.x` → `7.x` upgrade.
+
+### AI Modules (15–18) & Unified AI Dashboard
+
+**33. Why do Modules 15–18 share `llm_provider.py` and `ai_safety.py`?**
+Centralizing Gemini Interactions API calls, secret scrubbing, prompt-delimiter sanitization, and `SlidingWindowRateLimiter` avoids duplicating security controls while giving each endpoint its own independent per-user rate-limit bucket (`assistant`, `complaint_analyzer`, `visual_analyzer`, `civic_prediction`).
+
+**34. How do you ensure AI features stay safe when Gemini is unavailable or unconfigured?**
+Each module checks `AI_ENABLED` and `GEMINI_API_KEY` and catches timeouts/provider errors to return an honest deterministic fallback (`knowledge_base_fallback` or `rule_based_fallback`) with `model: null` and a safe `fallback_reason` code — never exposing keys or pretending AI succeeded.
+
+**35. How does Module 17 protect user privacy when inspecting uploaded photographs?**
+It checks `issue:create`, performs a bounded stream read (`max_upload_mb + 1`, default `5 MB`), closes uploads in a `finally` block, strips EXIF/GPS metadata in memory via Pillow, runs advisory OpenCV quality checks, and performs zero disk writes, zero Storage uploads, and zero DB writes.
+
+**36. Why does the Unified AI Dashboard (`/gov/ai`) show Modules 16–17 as informational cards instead of mounting their forms?**
+In JanaSetu's database-backed RBAC, `issue:create` is granted exclusively to `citizen`. Mounting live M16/M17 forms on a government portal would trigger `403` errors or tempt weakening RBAC; `/gov/ai` preserves real authorization boundaries while giving staff access to M15 (all gov roles) and M18 (`analytics:view_scoped` only).

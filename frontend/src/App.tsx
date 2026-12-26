@@ -22,6 +22,7 @@ import { GovDisputesPage } from './pages/gov/GovDisputesPage';
 import { GovIssueDetailPage } from './pages/gov/GovIssueDetailPage';
 import { GovAnalyticsPage } from './pages/gov/GovAnalyticsPage';
 import { GovIntelligencePage } from './pages/gov/GovIntelligencePage';
+import { GovAIDashboardPage } from './pages/gov/GovAIDashboardPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -154,6 +155,24 @@ const App: React.FC = () => {
                   ]}
                 >
                   <GovIntelligencePage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/gov/ai"
+              element={
+                <ProtectedRoute
+                  allowedRoles={[
+                    'dept_operator',
+                    'dept_supervisor',
+                    'district_admin',
+                    'state_admin',
+                    'central_admin',
+                    'platform_admin',
+                  ]}
+                >
+                  <GovAIDashboardPage />
                 </ProtectedRoute>
               }
             />

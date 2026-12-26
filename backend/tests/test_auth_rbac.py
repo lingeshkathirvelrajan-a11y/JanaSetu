@@ -12,6 +12,8 @@ from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError
 from app.core.config import get_settings
 from app.core.security import clear_jwks_cache
 from tests.conftest import (
+    TEST_DEMO_ADMIN_EMAIL,
+    TEST_DEMO_ADMIN_PASSWORD,
     TEST_DEMO_SECRET,
     TEST_ES256_KID,
     TEST_SUPABASE_ISSUER,
@@ -397,4 +399,197 @@ def test_demo_auth_and_demo_tokens_blocked_in_production(client, monkeypatch: py
     demo_use = client.get("/api/v1/me", headers={"Authorization": f"Bearer {dev_tok}"})
     assert demo_use.status_code == 401
     assert demo_use.json()["error"]["code"] == "DEMO_AUTH_DISABLED"
+    get_settings.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# 17–21. Dev-Only Demo Admin Credential Login & Security Tests
+# ---------------------------------------------------------------------------
+
+def test_demo_admin_info_and_valid_login_grant_verified_admin_access(client) -> None:
+    info_resp = client.get("/api/v1/auth/demo-admin-info")
+    assert info_resp.status_code == 200
+    info = info_resp.json()
+    assert info["enabled"] is True
+    assert info["email"] == TEST_DEMO_ADMIN_EMAIL
+    assert info["password"] == TEST_DEMO_ADMIN_PASSWORD
+    assert info["role_code"] == "platform_admin"
+    assert info["account_type"] == "Demo Administrator"
+
+    login_resp = client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL, "password": TEST_DEMO_ADMIN_PASSWORD},
+    )
+    assert login_resp.status_code == 200
+    body = login_resp.json()
+    assert "SIMULATED" in body["warning"]
+    assert body["user"]["auth_source"] == "demo_local"
+    assert body["user"]["is_demo_account"] is True
+    assert "platform_admin" in body["user"]["role_codes"]
+    assert "audit:view_scoped" in body["user"]["permissions"]
+
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    assert client.get("/api/v1/admin/overview", headers=headers).status_code == 200
+    assert client.get("/api/v1/admin/audit-logs", headers=headers).status_code == 200
+    assert client.get("/api/v1/admin/jurisdictions", headers=headers).status_code == 200
+    assert client.get("/api/v1/gov/overview", headers=headers).status_code == 200
+    assert client.get("/api/v1/gov/intelligence/summary", headers=headers).status_code == 200
+    assert client.get("/api/v1/notifications", headers=headers).status_code == 200
+    # Privacy boundary remains enforced for platform_admin-only
+    assert client.get("/api/v1/gov/disputes", headers=headers).status_code == 403
+
+
+def test_demo_admin_rejects_invalid_credentials_and_email_case_insensitive(client) -> None:
+    wrong_pw = client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL, "password": "WrongPassword123!"},
+    )
+    assert wrong_pw.status_code == 401
+    assert wrong_pw.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+    wrong_email = client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": "citizen.demo@janasetu.local", "password": TEST_DEMO_ADMIN_PASSWORD},
+    )
+    assert wrong_email.status_code == 401
+    assert wrong_email.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+    # Case-insensitive email matching still succeeds with exact password
+    upper_ok = client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL.upper(), "password": TEST_DEMO_ADMIN_PASSWORD},
+    )
+    assert upper_ok.status_code == 200
+
+
+def test_demo_admin_never_auto_promotes_non_admin_or_real_user(client, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.database import get_session_factory
+    from app.models.entities import Role, User, UserProfile, UserRole
+
+    # Target points to a demo citizen (must return 403, never auto-assign platform_admin)
+    monkeypatch.setenv("DEMO_ADMIN_TARGET_EMAIL", "citizen.demo@janasetu.local")
+    get_settings.cache_clear()
+    denied = client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL, "password": TEST_DEMO_ADMIN_PASSWORD},
+    )
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "INSUFFICIENT_PERMISSIONS"
+
+    # Confirm the citizen account was NOT promoted
+    session = get_session_factory()()
+    try:
+        citizen = session.query(User).filter(User.email == "citizen.demo@janasetu.local").one()
+        role_codes = [
+            session.get(Role, ur.role_id).code
+            for ur in session.query(UserRole).filter(UserRole.user_id == citizen.id, UserRole.is_active.is_(True)).all()
+        ]
+        assert role_codes == ["citizen"]
+
+        # Create a real (is_demo_account=False) user holding platform_admin and confirm demo login refuses it
+        real_id = uuid.uuid4()
+        admin_role = session.query(Role).filter(Role.code == "platform_admin").one()
+        session.add(User(id=real_id, email="real.admin@example.com", is_active=True, is_demo_account=False))
+        session.flush()
+        session.add(UserProfile(user_id=real_id, full_name="Real Admin"))
+        session.add(UserRole(user_id=real_id, role_id=admin_role.id, is_active=True))
+        session.commit()
+    finally:
+        session.close()
+
+    monkeypatch.setenv("DEMO_ADMIN_TARGET_EMAIL", "real.admin@example.com")
+    get_settings.cache_clear()
+    real_refused = client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL, "password": TEST_DEMO_ADMIN_PASSWORD},
+    )
+    assert real_refused.status_code == 404
+    assert real_refused.json()["error"]["code"] == "DEMO_ACCOUNT_NOT_FOUND"
+    get_settings.cache_clear()
+
+
+def test_demo_admin_unavailable_in_production_and_when_disabled(client, monkeypatch: pytest.MonkeyPatch) -> None:
+    dev_login = client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL, "password": TEST_DEMO_ADMIN_PASSWORD},
+    )
+    assert dev_login.status_code == 200
+    dev_admin_token = dev_login.json()["access_token"]
+
+    # Production MUST block info, login, AND token use
+    monkeypatch.setenv("APP_ENV", "production")
+    get_settings.cache_clear()
+    clear_jwks_cache()
+    assert client.get("/api/v1/auth/demo-admin-info").status_code == 404
+    assert client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL, "password": TEST_DEMO_ADMIN_PASSWORD},
+    ).status_code == 404
+    assert client.get(
+        "/api/v1/admin/overview",
+        headers={"Authorization": f"Bearer {dev_admin_token}"},
+    ).status_code == 401
+
+    # Development with blank password MUST also disable demo admin endpoints
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "")
+    get_settings.cache_clear()
+    assert client.get("/api/v1/auth/demo-admin-info").status_code == 404
+    assert client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL, "password": TEST_DEMO_ADMIN_PASSWORD},
+    ).status_code == 404
+
+    # Development with DEMO_AUTH_ENABLED=false MUST also disable demo admin endpoints
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", TEST_DEMO_ADMIN_PASSWORD)
+    monkeypatch.setenv("DEMO_AUTH_ENABLED", "false")
+    get_settings.cache_clear()
+    assert client.get("/api/v1/auth/demo-admin-info").status_code == 404
+    assert client.post(
+        "/api/v1/auth/demo-admin-login",
+        json={"email": TEST_DEMO_ADMIN_EMAIL, "password": TEST_DEMO_ADMIN_PASSWORD},
+    ).status_code == 404
+    get_settings.cache_clear()
+
+
+def test_demo_citizen_info_login_rbac_and_prod_block(client, monkeypatch: pytest.MonkeyPatch) -> None:
+    info_resp = client.get("/api/v1/auth/demo-citizen-info")
+    assert info_resp.status_code == 200
+    info = info_resp.json()
+    assert info["enabled"] is True
+    assert info["email"] == "citizen@janasetu.demo"
+    assert info["role_code"] == "citizen"
+    assert info["account_type"] == "Citizen Demo"
+
+    # Bad password rejected
+    bad = client.post(
+        "/api/v1/auth/demo-citizen-login",
+        json={"email": info["email"], "password": "WrongPassword!999"},
+    )
+    assert bad.status_code == 401
+    assert bad.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+    # Valid login returns citizen-scoped JWT only
+    ok = client.post(
+        "/api/v1/auth/demo-citizen-login",
+        json={"email": info["email"], "password": info["password"]},
+    )
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["user"]["role_codes"] == ["citizen"]
+    hdrs = {"Authorization": f"Bearer {body['access_token']}"}
+    assert client.get("/api/v1/citizen/overview", headers=hdrs).status_code == 200
+    assert client.get("/api/v1/gov/overview", headers=hdrs).status_code == 403
+    assert client.get("/api/v1/admin/overview", headers=hdrs).status_code == 403
+
+    # Production MUST block info, login, AND token usage
+    monkeypatch.setenv("APP_ENV", "production")
+    get_settings.cache_clear()
+    clear_jwks_cache()
+    assert client.get("/api/v1/auth/demo-citizen-info").status_code == 404
+    assert client.post(
+        "/api/v1/auth/demo-citizen-login",
+        json={"email": info["email"], "password": info["password"]},
+    ).status_code == 404
+    assert client.get("/api/v1/citizen/overview", headers=hdrs).status_code == 401
     get_settings.cache_clear()

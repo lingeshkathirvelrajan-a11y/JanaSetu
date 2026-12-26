@@ -57,6 +57,25 @@ class Settings(BaseSettings):
     # Local dev simulated demo auth (NEVER enable in production!)
     demo_auth_enabled: bool = False
     demo_jwt_secret: str = ""
+    # Local dev Demo Admin credential login (NEVER enable or hardcode in production!)
+    demo_admin_email: str = "admin@janasetu.demo"
+    demo_admin_password: str = ""
+    demo_admin_target_email: str = "platform.demo@janasetu.local"
+    # Local dev Demo Citizen credential login (NEVER enabled in production!)
+    demo_citizen_email: str = "citizen@janasetu.demo"
+    demo_citizen_password: str = "JanaSetu@Citizen2027"
+    demo_citizen_target_email: str = "citizen.demo@janasetu.local"
+
+    # Shared AI provider configuration (BACKEND ONLY — never expose keys to frontend!)
+    ai_enabled: bool = True
+    ai_provider: str = "gemini"
+    gemini_api_key: str = ""
+    gemini_api_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    ai_model: str = "gemini-3.5-flash-lite"
+    ai_request_timeout_seconds: int = Field(default=15, ge=2, le=60)
+    ai_max_output_tokens: int = Field(default=512, ge=64, le=2048)
+    ai_rate_limit_max_requests: int = Field(default=15, ge=1, le=200)
+    ai_rate_limit_window_seconds: int = Field(default=60, ge=10, le=3600)
 
     @property
     def cors_origin_list(self) -> List[str]:
@@ -116,9 +135,48 @@ class Settings(BaseSettings):
         )
 
     @property
+    def effective_demo_admin_enabled(self) -> bool:
+        """Demo Admin credential login requires non-production dev demo mode AND configured password."""
+        return (
+            self.effective_demo_auth_enabled
+            and bool(self.demo_admin_email.strip())
+            and bool(self.demo_admin_password.strip())
+        )
+
+    @property
+    def effective_demo_citizen_enabled(self) -> bool:
+        """Demo Citizen credential login requires non-production dev demo mode AND configured password."""
+        return (
+            self.effective_demo_auth_enabled
+            and bool(self.demo_citizen_email.strip())
+            and bool(self.demo_citizen_password.strip())
+        )
+
+    @property
     def active_jwt_secret(self) -> str:
         """Deprecated helper retained for backwards compatibility (never mixes demo/legacy)."""
         return self.supabase_jwt_secret.strip()
+
+    @property
+    def normalized_gemini_api_base_url(self) -> str:
+        return self.gemini_api_base_url.strip().rstrip("/")
+
+    @property
+    def is_ai_provider_configured(self) -> bool:
+        """True when a supported LLM provider has the required backend credentials."""
+        provider = self.ai_provider.strip().lower()
+        if provider == "gemini":
+            return bool(
+                self.gemini_api_key.strip()
+                and self.ai_model.strip()
+                and self.normalized_gemini_api_base_url.startswith("https://")
+            )
+        return False
+
+    @property
+    def effective_ai_enabled(self) -> bool:
+        """True only when AI is enabled AND the configured provider has valid settings."""
+        return self.ai_enabled and self.is_ai_provider_configured
 
 
 @lru_cache(maxsize=1)

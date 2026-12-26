@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { ApiClientError, registerAccessTokenGetter } from '../../services/api';
 import {
   fetchCurrentUser,
+  requestDemoAdminLogin,
+  requestDemoCitizenLogin,
   requestDemoLogin,
   syncUserProfile,
 } from '../../services/authService';
@@ -54,9 +56,11 @@ interface AuthContextValue {
   loading: boolean;
   isAuthenticated: boolean;
   isSupabaseConfigured: boolean;
-  signInWithSupabase: (email: string, password: string) => Promise<void>;
+  signInWithSupabase: (email: string, password: string) => Promise<AuthenticatedUser>;
   signUpWithSupabase: (email: string, password: string, fullName: string) => Promise<string>;
   signInWithDemoAccount: (email: string) => Promise<AuthenticatedUser>;
+  signInWithDemoAdmin: (email: string, password: string) => Promise<AuthenticatedUser>;
+  signInWithDemoCitizen: (email: string, password: string) => Promise<AuthenticatedUser>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   hasAnyRole: (roles: RoleCode[]) => boolean;
@@ -203,7 +207,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           error?.message || 'Sign-in failed. Please verify your email and password.'
         );
       }
-      await syncAndLoadSupabaseUser(data.session.access_token);
+      return await syncAndLoadSupabaseUser(data.session.access_token);
     },
     [syncAndLoadSupabaseUser]
   );
@@ -235,6 +239,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithDemoAccount = useCallback(async (email: string) => {
     const res = await requestDemoLogin(email);
+    sessionStorage.setItem(DEMO_TOKEN_STORAGE_KEY, res.access_token);
+    registerAccessTokenGetter(() => res.access_token);
+    setToken(res.access_token);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const signInWithDemoAdmin = useCallback(async (email: string, password: string) => {
+    const res = await requestDemoAdminLogin(email, password);
+    sessionStorage.setItem(DEMO_TOKEN_STORAGE_KEY, res.access_token);
+    registerAccessTokenGetter(() => res.access_token);
+    setToken(res.access_token);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const signInWithDemoCitizen = useCallback(async (email: string, password: string) => {
+    const res = await requestDemoCitizenLogin(email, password);
     sessionStorage.setItem(DEMO_TOKEN_STORAGE_KEY, res.access_token);
     registerAccessTokenGetter(() => res.access_token);
     setToken(res.access_token);
@@ -277,6 +299,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signInWithSupabase,
         signUpWithSupabase,
         signInWithDemoAccount,
+        signInWithDemoAdmin,
+        signInWithDemoCitizen,
         signOut,
         refreshProfile,
         hasAnyRole,

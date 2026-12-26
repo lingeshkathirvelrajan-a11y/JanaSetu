@@ -3,20 +3,51 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
-  CheckCircle2,
+  Camera,
   Eye,
+  FileCheck2,
   FileSearch,
   MapPin,
-  Server,
+  Route,
   ShieldCheck,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Card, CardContent } from '../components/Card';
 import { Badge } from '../components/Badge';
-import { useHealth } from '../hooks/useHealth';
 import { useLanguage } from '../contexts/LanguageContext';
-import { APP_CONFIG } from '../utils/constants';
+
+const accountabilityStages = [
+  {
+    step: '01',
+    stage: 'REPORT',
+    desc: 'Citizens report civic problems with photographs and descriptions.',
+    icon: Camera,
+    accent: 'text-saffron-300 bg-saffron-500/15 border-saffron-400/30',
+  },
+  {
+    step: '02',
+    stage: 'VERIFY',
+    desc: 'Issues are reviewed and supporting evidence is examined.',
+    icon: FileCheck2,
+    accent: 'text-civicteal-300 bg-civicteal-500/15 border-civicteal-400/30',
+  },
+  {
+    step: '03',
+    stage: 'RESOLVE',
+    desc: 'Responsible departments manage and update complaints.',
+    icon: Wrench,
+    accent: 'text-saffron-300 bg-saffron-500/15 border-saffron-400/30',
+  },
+  {
+    step: '04',
+    stage: 'TRACK',
+    desc: 'Citizens follow progress and view transparent outcomes.',
+    icon: Route,
+    accent: 'text-civicteal-300 bg-civicteal-500/15 border-civicteal-400/30',
+  },
+];
 
 const workflowSteps = [
   {
@@ -70,7 +101,6 @@ const modules = [
 ];
 
 export const LandingPage: React.FC = () => {
-  const { data: health, loading, error } = useHealth();
   const { t } = useLanguage();
 
   return (
@@ -115,78 +145,53 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Live Platform Status Card (real backend health call!) */}
+            {/* Feature Section: From Citizen Voice to Accountable Action */}
             <div className="lg:col-span-5">
-              <div className="bg-navy-800/90 border border-white/15 rounded-2xl p-6 shadow-elevated">
-                <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10">
-                  <div className="flex items-center gap-2">
-                    <Server className="w-4 h-4 text-saffron-300" aria-hidden="true" />
-                    <h2 className="text-sm font-semibold text-white">{t('landing.liveApiStatus')}</h2>
-                  </div>
-                  {loading ? (
-                    <Badge tone="slate">Checking...</Badge>
-                  ) : error ? (
-                    <Badge tone="red">Offline</Badge>
-                  ) : (
-                    <Badge tone="teal">
-                      <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                      Healthy
-                    </Badge>
-                  )}
+              <div className="bg-navy-800/85 backdrop-blur-sm border border-white/15 rounded-2xl p-6 shadow-elevated">
+                <div className="pb-4 border-b border-white/10">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-saffron-300">
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    Civic Accountability Flow
+                  </span>
+                  <h2 className="mt-1.5 text-lg font-bold text-white tracking-tight">
+                    From Citizen Voice to Accountable Action
+                  </h2>
                 </div>
 
-                {loading && (
-                  <p className="text-sm text-navy-200 py-6">
-                    Contacting FastAPI backend at <code className="text-xs">{APP_CONFIG.apiBaseUrl}/health</code>...
-                  </p>
-                )}
-
-                {error && (
-                  <div className="py-5 text-sm text-red-200">
-                    <p className="font-medium">Backend API is currently unreachable.</p>
-                    <p className="text-xs text-navy-200 mt-1">
-                      Start the FastAPI server on port 8000 to verify live integration.
-                    </p>
-                  </div>
-                )}
-
-                {health && (
-                  <dl className="mt-4 space-y-3 text-sm">
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-navy-300">Service</dt>
-                      <dd className="text-white font-medium">
-                        {health.service} v{health.version}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-navy-300">Environment</dt>
-                      <dd className="text-white capitalize">{health.environment}</dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-navy-300">Database Configured</dt>
-                      <dd className="text-white">
-                        {health.integrations.database_configured ? 'Yes' : 'Not yet linked'}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-navy-300">Supabase Auth</dt>
-                      <dd className="text-white">
-                        {health.integrations.supabase_auth_configured ? 'Configured' : 'Pending env keys'}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-navy-300">Dev Demo Auth</dt>
-                      <dd className="text-saffron-300">
-                        {health.integrations.demo_auth_enabled ? 'Enabled (local only)' : 'Disabled'}
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-
-                <p className="mt-5 pt-4 border-t border-white/10 text-[11px] text-navy-300 leading-relaxed">
-                  Status fetched live from <code>GET /api/v1/health</code>. Zero fabricated metrics
-                  are displayed on this landing page.
-                </p>
+                <ol className="relative mt-5 space-y-3">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-[19px] top-6 bottom-6 w-px bg-gradient-to-b from-saffron-400/70 via-civicteal-400/60 to-saffron-400/70"
+                  />
+                  {accountabilityStages.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <li
+                        key={item.step}
+                        className="group relative flex items-start gap-3.5 rounded-xl border border-white/10 bg-white/[0.04] p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-saffron-400/45 hover:bg-white/[0.08]"
+                      >
+                        <div
+                          className={`relative z-10 w-10 h-10 shrink-0 rounded-lg border flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${item.accent}`}
+                        >
+                          <Icon className="w-4 h-4" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold tracking-widest text-white">
+                              {item.stage}
+                            </span>
+                            <span className="font-mono text-[10px] font-semibold text-saffron-300/90">
+                              {item.step}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-navy-100 leading-relaxed">
+                            {item.desc}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
             </div>
           </div>

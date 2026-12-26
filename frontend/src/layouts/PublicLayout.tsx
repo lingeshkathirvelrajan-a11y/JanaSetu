@@ -5,6 +5,7 @@ import { Logo } from '../components/Logo';
 import { DemoBanner } from '../components/DemoBanner';
 import { NotificationBell } from '../components/NotificationBell';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { CivicAssistantWidget } from '../components/CivicAssistantWidget';
 import { Button } from '../components/Button';
 import { useAuth } from '../features/auth/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -235,6 +236,7 @@ export const PublicLayout: React.FC<{ children: React.ReactNode }> = ({ children
           </div>
         </div>
       </footer>
+      <CivicAssistantWidget />
     </div>
   );
 };

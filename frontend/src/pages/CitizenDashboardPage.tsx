@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Bot,
   ChevronLeft,
   ChevronRight,
   FilePlus2,
@@ -10,6 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { openCivicAssistant } from '../components/CivicAssistantWidget';
 import { Card, CardContent, CardHeader } from '../components/Card';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
@@ -183,6 +185,10 @@ export const CitizenDashboardPage: React.FC = () => {
               <Button variant="outline" size="sm" onClick={handleRefresh}>
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 {t('common.refresh')}
+              </Button>
+              <Button variant="outline" size="sm" onClick={openCivicAssistant}>
+                <Bot className="w-3.5 h-3.5 text-civicteal-700" aria-hidden="true" />
+                {t('assistant.askButtonLabel')}
               </Button>
               {canCreateIssue && (
                 <Link to="/citizen/report">

@@ -1,13 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
+  BarChart3,
+  Bell,
+  ClipboardList,
+  Cpu,
   Database,
   GitBranch,
+  Globe,
   History,
+  LayoutDashboard,
   RefreshCw,
   ShieldCheck,
   Users,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { GovPortalNav } from '../components/GovPortalNav';
 import { Card, CardContent, CardHeader } from '../components/Card';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
@@ -16,6 +25,7 @@ import { useAuth } from '../features/auth/AuthContext';
 import { apiRequest } from '../services/api';
 import { fetchAdminAuditLogs, fetchAdminJurisdictions } from '../services/adminService';
 import type { AuditLogEntry, JurisdictionRule } from '../types/admin';
+import { isPlatformAdminOnly } from '../types/issueStatus';
 import { formatDateTime } from '../utils/issueDisplay';
 
 interface AdminOverviewResponse {
@@ -39,6 +49,8 @@ const RULE_PAGE_SIZE = 20;
 export const AdminDashboardPage: React.FC = () => {
   const { user } = useAuth();
   const canViewAuditLogs = Boolean(user?.permissions.includes('audit:view_scoped'));
+  const canViewAnalytics = Boolean(user?.permissions.includes('analytics:view_scoped'));
+  const platformOnlyRedacted = isPlatformAdminOnly(user?.role_codes ?? []);
 
   const [data, setData] = useState<AdminOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -146,6 +158,8 @@ export const AdminDashboardPage: React.FC = () => {
       portalLabel="Admin Console (Simulated)"
       portalTone="teal"
     >
+      <GovPortalNav />
+
       <div className="mb-4 rounded-lg border border-saffron-200 bg-saffron-50/70 px-4 py-2 text-xs font-medium text-saffron-900">
         Simulated demonstration data — Coimbatore, Tamil Nadu pilot. Relational audit logs are
         timestamped database records (not blockchain).
@@ -182,6 +196,105 @@ export const AdminDashboardPage: React.FC = () => {
               </CardContent>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader>
+              <h2 className="text-sm font-semibold text-navy-900">
+                Implemented Oversight Modules
+              </h2>
+              <p className="text-xs text-navy-500 mt-0.5">
+                Quick access to implemented portals authorized by your active backend role.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {[
+                  {
+                    to: '/gov',
+                    title: 'Government Operations',
+                    desc: platformOnlyRedacted
+                      ? 'Aggregate operational counts (redacted for platform_admin).'
+                      : 'Scoped operational dashboard and queue summary.',
+                    badge: platformOnlyRedacted ? 'Redacted View' : 'Scoped Access',
+                    icon: LayoutDashboard,
+                    show: true,
+                  },
+                  {
+                    to: '/gov/queue',
+                    title: 'Civic Issue Monitoring',
+                    desc: platformOnlyRedacted
+                      ? 'Monitor civic issues without citizen contact details or exact addresses.'
+                      : 'Review and triage issues within your assigned scope.',
+                    badge: platformOnlyRedacted ? 'Redacted' : 'Operational',
+                    icon: ClipboardList,
+                    show: true,
+                  },
+                  {
+                    to: '/gov/analytics',
+                    title: 'Operational Analytics',
+                    desc: 'Department workload, resolution trends, and SLA breakdown charts.',
+                    badge: 'Analytics',
+                    icon: BarChart3,
+                    show: canViewAnalytics,
+                  },
+                  {
+                    to: '/gov/intelligence',
+                    title: 'Civic Intelligence',
+                    desc: 'Hotspot clusters, aging issues, and priority distribution insights.',
+                    badge: 'Intelligence',
+                    icon: Cpu,
+                    show: canViewAnalytics,
+                  },
+                  {
+                    to: '/transparency',
+                    title: 'Public Transparency',
+                    desc: 'Anonymised public stats, map, issued records, and pilot projects.',
+                    badge: 'Public Safe',
+                    icon: Globe,
+                    show: true,
+                  },
+                  {
+                    to: '/notifications',
+                    title: 'Notifications Centre',
+                    desc: 'In-app event alerts, unread counters, and read-state management.',
+                    badge: 'Authenticated',
+                    icon: Bell,
+                    show: true,
+                  },
+                ]
+                  .filter((item) => item.show)
+                  .map(({ to, title, desc, badge, icon: Icon }) => (
+                    <Link
+                      key={to}
+                      to={to}
+                      className="group rounded-lg border border-navy-100 bg-navy-50/30 p-3.5 hover:border-civicteal-300 hover:bg-civicteal-50/30 transition-colors flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-900 group-hover:text-civicteal-800">
+                            <Icon className="w-3.5 h-3.5 text-civicteal-700" aria-hidden="true" />
+                            {title}
+                          </span>
+                          <Badge tone="slate">{badge}</Badge>
+                        </div>
+                        <p className="text-[11px] text-navy-600 leading-relaxed">{desc}</p>
+                      </div>
+                      <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-civicteal-700">
+                        Open module
+                        <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                      </span>
+                    </Link>
+                  ))}
+              </div>
+              <p className="text-[11px] text-navy-500 border-t border-navy-100 pt-3">
+                <strong>Scope &amp; privacy note:</strong> RBAC role definitions, departments, and
+                jurisdiction routing rules below are <strong>read-only</strong> in this prototype
+                (no mutation APIs).{' '}
+                {platformOnlyRedacted &&
+                  'For platform_admin-only accounts, private evidence photos and citizen dispute details are intentionally restricted by backend privacy policy (handled by operational roles such as district_admin and dept_supervisor).'}
+              </p>
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader>

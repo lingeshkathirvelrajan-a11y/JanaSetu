@@ -57,3 +57,31 @@ class DemoTokenResponse(BaseModel):
     expires_in: int
     user: AuthenticatedUserOut
     warning: str
+
+
+class DemoAdminInfoOut(BaseModel):
+    enabled: bool = True
+    email: str
+    password: str
+    role_code: str = "platform_admin"
+    account_type: str = "Demo Administrator"
+    warning: str
+
+
+class DemoAdminLoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(..., min_length=1, max_length=255)
+
+
+class DemoCitizenInfoOut(BaseModel):
+    enabled: bool = True
+    email: str
+    password: str
+    role_code: str = "citizen"
+    account_type: str = "Citizen Demo"
+    warning: str
+
+
+class DemoCitizenLoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(..., min_length=1, max_length=255)

@@ -7,6 +7,7 @@ import {
   Cpu,
   LayoutDashboard,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -34,6 +35,7 @@ export const GovPortalNav: React.FC = () => {
           { to: '/gov/intelligence', label: t('nav.intelligence'), icon: Cpu, end: true },
         ]
       : []),
+    { to: '/gov/ai', label: t('nav.aiHub'), icon: Sparkles, end: true },
     ...(canViewAdmin
       ? [{ to: '/admin', label: t('nav.administration'), icon: ShieldCheck, end: true }]
       : []),

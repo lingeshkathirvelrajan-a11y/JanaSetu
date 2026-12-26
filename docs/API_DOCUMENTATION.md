@@ -1,10 +1,13 @@
 # JanaSetu — API Documentation (`/api/v1`)
 
 Base URL (local dev): `http://127.0.0.1:8000/api/v1`  
-Interactive OpenAPI: `http://127.0.0.1:8000/docs`  
+Interactive OpenAPI (development only): `http://127.0.0.1:8000/docs`
+OpenAPI schema count (verified via `app.main:app.openapi()`): **`68` paths / `76` operations / unique `operationId`s**
 Standard error envelope: `{ "error": { "code": "ERROR_CODE", "message": "...", "details": null } }`
 
-All routes below were extracted directly from `app.main:app.openapi()`.
+> **Production Documentation Behavior (`backend/app/main.py`):** When `settings.is_production` (`APP_ENV=production`), `/docs`, `/redoc`, and `/openapi.json` are disabled (`404`). `GET /api/v1/health` remains available.
+
+All routes below reflect the current `app.main:app` router registrations.
 
 ---
 
@@ -129,3 +132,48 @@ Strictly scoped to `Notification.user_id == current_user.user_id`. Response DTO 
 | `GET` | `/api/v1/notifications/unread-count` | Bearer JWT | Single SQL `COUNT` returning `{ "unread_count": int }`. |
 | `POST` | `/api/v1/notifications/{notification_id}/read` | Bearer JWT | Idempotently marks owned notification read (`404` if non-owned/missing). |
 | `POST` | `/api/v1/notifications/read-all` | Bearer JWT | Atomically marks all caller's unread notifications read; returns `{ "updated_count": int }`. |
+
+## 10. AI Modules (Modules 15–18) — Read-Only & Advisory
+
+All four AI endpoints enforce independent per-user in-memory sliding-window rate limits (`SlidingWindowRateLimiter`, returning `429 RATE_LIMITED` with `Retry-After` header and `details.retry_after_seconds`) and safely fall back to deterministic responses when AI is disabled or `GEMINI_API_KEY` is absent. None of these endpoints perform database writes.
+
+### Module 15 — AI Smart Civic Assistant (`backend/app/api/v1/assistant.py`)
+
+| Method | Path | Auth | Rate-Limit Scope | Notes |
+|---|---|---|---|---|
+| `POST` | `/api/v1/ai/assistant/chat` | Bearer JWT (`get_current_user`, any authenticated role) | `assistant` | No database session attached. |
+
+- **Request (`AssistantChatRequest`, `extra="forbid"`):** `message` (`1–1000` chars, non-blank), `history` (max `6` turns of `{ role: "user"|"assistant", content: 1..1000 chars }`), `language` (`"en" | "ta"`, default `"en"`).
+- **Response (`AssistantChatResponse`):** `reply`, `language`, `is_advisory`, `source_mode` (`"llm" | "knowledge_base_fallback"`), `fallback_reason`, `sources` (`[{ id, title }]`), `model`, `disclaimer`.
+- **Errors:** `401`, `422`, `429`.
+
+### Module 16 — AI Complaint Analysis (`backend/app/api/v1/complaint_analyzer.py`)
+
+| Method | Path | Permission | Rate-Limit Scope | Notes |
+|---|---|---|---|---|
+| `POST` | `/api/v1/ai/complaints/analyze` | `issue:create` (citizen role only) | `complaint_analyzer` | Read-only pre-submission analysis; never creates issues or sends private `address_text`/exact GPS to Gemini. |
+
+- **Request (`ComplaintAnalysisRequest`, `extra="forbid"`):** `title` (optional, `<=160`), `description` (`15–3000`, non-blank), `language` (`"en"|"ta"`), `region_id` (optional UUID), paired WGS-84 `latitude`/`longitude` (optional, both required together), `landmark_text` (`<=160`), `address_text` (`<=255`), `has_photo` (`bool`), `selected_category_id` (optional UUID), `selected_asset_class_hint` (`AssetClassHint`), `selected_safety_hazard_flag` (`bool`).
+- **Response (`ComplaintAnalysisResponse`):** `summary`, `recommended_category`, `recommended_asset_class`, `severity_assessment`, `priority_recommendation`, `department_recommendation`, `missing_information`, `duplicate_warning`, `language`, `is_advisory`, `read_only`, `source_mode` (`"llm" | "rule_based_fallback"`), `fallback_reason`, `model`, `disclaimer`.
+- **Errors:** `401`, `403`, `422`, `429`.
+
+### Module 17 — AI Visual Civic Issue Detection (`backend/app/api/v1/visual_analyzer.py`)
+
+| Method | Path | Permission | Rate-Limit Scope | Notes |
+|---|---|---|---|---|
+| `POST` | `/api/v1/ai/visual/analyze` | `issue:create` (citizen role only) | `visual_analyzer` | `multipart/form-data`; bounded read (`max_upload_mb + 1`, default `5 MB`), guaranteed `file.close()`, in-memory EXIF/GPS stripping, zero disk/Storage writes. |
+
+- **Form Fields:** `file` (required JPEG/PNG/WebP image), `language` (`"en"|"ta"`, default `"en"`), `context_note` (optional, `<=300` chars).
+- **Response (`VisualAnalysisResponse`, `extra="forbid"`):** `visual_summary`, `is_civic_issue_detected`, `detected_issue_label`, `recommended_category` (nullable), `recommended_asset_class` (nullable), `visual_observations`, `severity_observations`, `suggested_safety_hazard_flag`, `confidence` (`0.0–1.0` advisory estimate, nullable), `image_quality` (`status`, `blur_advisory`, `brightness_advisory`, `low_contrast_detected`, `blank_image_suspected`, `width_px`, `height_px`, `warnings`), `missing_information`, `manual_review_recommended`, `manual_review_reason`, `language`, `is_advisory: true`, `read_only: true`, `source_mode` (`"llm" | "rule_based_fallback"`), `fallback_reason`, `model`, `disclaimer`.
+- **Errors:** `400` (unsupported/corrupted image), `401`, `403`, `413` (`FILE_TOO_LARGE`), `422`, `429`.
+
+### Module 18 — AI Civic Prediction & Hotspot Intelligence (`backend/app/api/v1/prediction.py`)
+
+| Method | Path | Permission | Rate-Limit Scope | Notes |
+|---|---|---|---|---|
+| `GET` | `/api/v1/gov/intelligence/predictions/overview` | `analytics:view_scoped` | None (deterministic SQL aggregation) | Query params: `window_days` (`28–112`, default `56`), `forecast_days` (`7–90`, default `30`). Fail-closed scoping; `platform_admin` redaction flag preserved. |
+| `POST` | `/api/v1/gov/intelligence/predictions/explain` | `analytics:view_scoped` | `civic_prediction` | Body (`PredictionExplainRequest`, `extra="forbid"`): `language` (`"en"|"ta"`), `window_days` (`28–112`), `forecast_days` (`7–90`). Sends anonymized aggregate stats only. |
+
+- **Overview Response (`PredictionOverviewOut`, `extra="forbid"`):** `window_days`, `forecast_days`, `is_advisory: true`, `read_only: true`, `methodology_version: "civic_prediction_v1"`, `data_sufficiency`, `is_platform_admin_redacted`, `weekly_trends`, `volume_projection` (`projected_next_period` is `null` when `insufficient_data`), `hotspot_risks`, `category_risks`, `asset_watchlist` (no coordinates), `preventive_priorities`, `heuristic_weights_documented`, `is_simulated_data_notice`, `correlation_notice`, `disclaimer`.
+- **Explain Response (`PredictionNarrativeOut`, `extra="forbid"`):** `is_advisory: true`, `read_only: true`, `methodology_version`, `data_sufficiency`, `language`, `summary`, `key_observations`, `recommended_focus`, `source_mode` (`"llm" | "rule_based_fallback"`), `fallback_reason`, `model`, `is_simulated_data_notice`, `correlation_notice`, `disclaimer`.
+- **Errors:** `401`, `403`, `422`, `429` (`/explain` only).

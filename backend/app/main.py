@@ -43,8 +43,9 @@ def create_app() -> FastAPI:
             "JanaSetu (जनसेतु) – Unified Citizen–Government Intelligence and Collaboration "
             "Platform API. Prototype scope: Coimbatore, Tamil Nadu (simulated data)."
         ),
-        docs_url="/docs",
-        redoc_url="/redoc",
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None if settings.is_production else "/redoc",
+        openapi_url=None if settings.is_production else "/openapi.json",
         lifespan=lifespan,
     )
 

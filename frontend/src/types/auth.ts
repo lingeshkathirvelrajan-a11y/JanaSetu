@@ -38,3 +38,21 @@ export interface DemoAccountOption {
   scope_label: string;
   description: string;
 }
+
+export interface DemoAdminInfo {
+  enabled: boolean;
+  email: string;
+  password: string;
+  role_code: RoleCode;
+  account_type: string;
+  warning: string;
+}
+
+export interface DemoCitizenInfo {
+  enabled: boolean;
+  email: string;
+  password: string;
+  role_code: RoleCode;
+  account_type: string;
+  warning: string;
+}

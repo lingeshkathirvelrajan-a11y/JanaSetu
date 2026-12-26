@@ -1,5 +1,10 @@
 import { apiRequest } from './api';
-import type { AuthenticatedUser, DemoAccountOption } from '../types/auth';
+import type {
+  AuthenticatedUser,
+  DemoAccountOption,
+  DemoAdminInfo,
+  DemoCitizenInfo,
+} from '../types/auth';
 
 export interface DemoTokenResponse {
   access_token: string;
@@ -56,5 +61,35 @@ export async function requestDemoLogin(email: string): Promise<DemoTokenResponse
     method: 'POST',
     skipAuth: true,
     body: JSON.stringify({ email }),
+  });
+}
+
+export async function fetchDemoAdminInfo(): Promise<DemoAdminInfo> {
+  return apiRequest<DemoAdminInfo>('/auth/demo-admin-info', { skipAuth: true });
+}
+
+export async function requestDemoAdminLogin(
+  email: string,
+  password: string
+): Promise<DemoTokenResponse> {
+  return apiRequest<DemoTokenResponse>('/auth/demo-admin-login', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function fetchDemoCitizenInfo(): Promise<DemoCitizenInfo> {
+  return apiRequest<DemoCitizenInfo>('/auth/demo-citizen-info', { skipAuth: true });
+}
+
+export async function requestDemoCitizenLogin(
+  email: string,
+  password: string
+): Promise<DemoTokenResponse> {
+  return apiRequest<DemoTokenResponse>('/auth/demo-citizen-login', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email, password }),
   });
 }

@@ -38,6 +38,9 @@ os.environ["SUPABASE_JWT_SECRET"] = ""
 os.environ["SUPABASE_ALLOW_LEGACY_HS256"] = "false"
 os.environ["DEMO_AUTH_ENABLED"] = "true"
 os.environ["DEMO_JWT_SECRET"] = "playwright-e2e-offline-only-demo-secret-32chars"
+os.environ["DEMO_ADMIN_EMAIL"] = "admin@janasetu.demo"
+os.environ["DEMO_ADMIN_PASSWORD"] = "JanaSetu@Admin2027"
+os.environ["DEMO_ADMIN_TARGET_EMAIL"] = "platform.demo@janasetu.local"
 os.environ["CORS_ORIGINS"] = "http://127.0.0.1:4173,http://localhost:4173"
 
 import uvicorn  # noqa: E402

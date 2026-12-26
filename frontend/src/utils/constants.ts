@@ -7,7 +7,7 @@ export const APP_CONFIG = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://127.0.0.1:8000/api/v1',
   supabaseUrl: (import.meta.env.VITE_SUPABASE_URL as string | undefined) || '',
   supabaseAnonKey: (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '',
-  demoMode: (import.meta.env.VITE_DEMO_MODE as string | undefined) !== 'false',
+  demoMode: import.meta.env.DEV && (import.meta.env.VITE_DEMO_MODE as string | undefined) !== 'false',
 } as const;
 
 export const ROLE_LABELS: Record<string, string> = {

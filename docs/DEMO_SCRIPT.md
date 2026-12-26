@@ -18,14 +18,16 @@
 | 10 | **Evidence & Independent Verification** | 1:00 | Operator uploads resolution photo → Supervisor verifies | Explain SHA-256 reuse check + advisory OpenCV (`cv_advisory_v1` — **never** proof of repair) and strict `403` anti-self-verification rule. | Supervisor approves checklist; issue moves atomically to `resolved`. |
 | 11 | **Notifications Centre** | 0:40 | Click bell icon → `/notifications` | Show unread count badge (`99+` cap), 8 atomic PII-free triggers, `Unread only` filter, mark-one & mark-all read (zero polling/WebSockets). | Badge drops to hidden (`0`) and shows `All caught up`. |
 | 12 | **Public Transparency & Map** | 0:50 | `/transparency`, `/transparency/map`, `/transparency/issues` | Highlight **zero PII** (no title/description/address/email), rounded ~110 m coordinates, source-attributed simulated projects, and non-reporter community feedback. | Map renders rounded markers with XSS-safe DOM popups. |
-| 13 | **Admin & Civic Intelligence** | 0:45 | `/admin` & `/gov/intelligence` | Show redacted Audit Log Viewer (`actor_id` omitted), read-only jurisdictions, Recharts dashboards, 60-day recurring clusters & rule-based recommendations (`is_predictive_risk_score: false`). | Clear, honest distinction between observed counts and deferred AI forecasting. |
-| 14 | **Security & Tech Stack Recap** | 0:30 | `docs/ARCHITECTURE.md` / terminal summary | Highlight `180 passed` Pytest, `12/12` Playwright E2E (exit `0`), production DB fail-fast guard, `vercel.json` + `render.yaml`, explicit CORS. | Reviewer sees verifiable engineering rigor. |
-| 15 | **Future Scope & Conclusion** | 0:30 | Closing slide / `README.md` | Mention deferred items honestly (email/SMS/push `FR-ACC-05`, risk scoring `FR-INT-06`, full Tamil prose, rate limiting, `react-router-dom` v7). Thank audience & invite questions. | Clean, memorable close (~9:30 total). |
+| 13 | **Admin, Intelligence & Unified AI Hub** | 1:15 | `/admin`, `/gov/intelligence`, `/gov/ai` | Show redacted Audit Logs, read-only jurisdictions, Recharts observed intelligence, Module 18 advisory predictions (`insufficient_data` honesty & opt-in narrative), and `/gov/ai` Hub (`openCivicAssistant()` M15 launcher, citizen-only M16/M17 info cards, permission-gated M18). Mention AI fallback modes when no Gemini key is set. | Clear distinction between verified civic records and advisory AI outputs. |
+| 14 | **Citizen AI Helpers (Optional Flashback)** | 0:30 | `/citizen/report` | Briefly mention Module 16 (Complaint Analyzer) and Module 17 (Visual Detection with `5 MB` cap & in-memory EXIF/GPS stripping) — explicit apply only, never auto-submits. | Audience sees AI assists citizens without removing human control. |
+| 15 | **Security & Tech Stack Recap** | 0:30 | `docs/ARCHITECTURE.md` / terminal summary | Highlight `30` Pytest modules (`313` tests; Day 5 Task 3 ran `310/310`), `11` Playwright specs (`41/41` in Day 5 Task 3), production OpenAPI disabling, DB fail-fast guard, `vercel.json` + `render.yaml`, explicit CORS. | Reviewer sees verifiable engineering rigor. |
+| 16 | **Future Scope & Conclusion** | 0:30 | Closing slide / `README.md` | Mention remaining items honestly (live `GEMINI_API_KEY` config, Redis/distributed rate limiting, `pip-audit`, `react-router-dom` v7, external email/SMS/push `FR-ACC-05`). Thank audience & invite questions. | Clean, memorable close (~10:00 total). |
 
 ---
 
 ## Honest Talking Points (What NOT to Claim Live)
 - Do **not** claim official government affiliation or live municipal integration.
-- Do **not** claim OpenCV proves physical repair — it generates *advisory* review signals only.
+- Do **not** claim live Gemini responses were tested locally — without `GEMINI_API_KEY`, demonstrate honest deterministic fallbacks.
+- Do **not** claim OpenCV or AI modules prove physical repair or guarantee future complaint volumes — all AI outputs are *advisory* only.
 - Do **not** claim PostgreSQL `audit_logs` are blockchain-immutable — they are timestamped relational records.
-- Do **not** claim Vercel/Render deployment is already live — deployment configs are prepared and verified locally; Git push & cloud provisioning are manual next steps.
+- Do **not** claim Vercel/Render deployment is already live — deployment configs are prepared and verified locally; cloud provisioning is a manual next step.

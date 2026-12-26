@@ -14,6 +14,8 @@ import { Button } from '../../components/Button';
 import { Badge } from '../../components/Badge';
 import { ErrorBanner, LoadingState } from '../../components/FeedbackStates';
 import { LocationPickerMap } from '../../components/LocationPickerMap';
+import { ComplaintAnalyzerPanel } from '../../components/ComplaintAnalyzerPanel';
+import { VisualAnalyzerPanel } from '../../components/VisualAnalyzerPanel';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { getLocalizedTaxonomyName } from '../../utils/taxonomyDisplay';
 import { fetchCategories, fetchRegions } from '../../services/taxonomyService';
@@ -436,6 +438,39 @@ export const ReportIssuePage: React.FC = () => {
                 </div>
               </div>
 
+              <ComplaintAnalyzerPanel
+                title={title}
+                description={description}
+                regionId={regionId}
+                latitude={latitude}
+                longitude={longitude}
+                landmarkText={landmarkText}
+                hasPhoto={Boolean(selectedFile)}
+                categories={categories}
+                selectedCategoryId={categoryId}
+                selectedAssetClassHint={assetClassHint}
+                selectedSafetyHazardFlag={safetyHazard}
+                disabled={isBusy}
+                onApplyCategory={(nextCategoryId) => {
+                  setCategoryId(nextCategoryId);
+                  setFormErrors((p) => ({ ...p, categoryId: '' }));
+                }}
+                onApplyAssetClass={(nextAsset) => {
+                  setAssetClassHint(nextAsset);
+                }}
+                onApplySafetyHazard={(nextFlag) => {
+                  setSafetyHazard(nextFlag);
+                }}
+                onAcceptAll={({ categoryId: nextCategoryId, assetClassHint: nextAsset, safetyHazardFlag: nextFlag }) => {
+                  if (nextCategoryId) {
+                    setCategoryId(nextCategoryId);
+                    setFormErrors((p) => ({ ...p, categoryId: '' }));
+                  }
+                  setAssetClassHint(nextAsset);
+                  setSafetyHazard(nextFlag);
+                }}
+              />
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="issue-category" className="block text-xs font-semibold text-navy-800 mb-1">
@@ -637,22 +672,59 @@ export const ReportIssuePage: React.FC = () => {
               )}
 
               {selectedFile && previewUrl && (
-                <div className="flex flex-col sm:flex-row items-start gap-4 rounded-lg border border-navy-100 bg-navy-50/40 p-3">
-                  <img
-                    src={previewUrl}
-                    alt="Local preview of selected civic issue evidence"
-                    className="w-36 h-28 object-cover rounded-lg border border-navy-200 bg-white shrink-0"
-                  />
-                  <div className="text-xs text-navy-700 space-y-1">
-                    <p className="font-semibold text-navy-900 break-all">{selectedFile.name}</p>
-                    <p>Type: {selectedFile.type}</p>
-                    <p>Size: {(selectedFile.size / 1024).toFixed(1)} KB</p>
-                    <p className="text-[11px] text-navy-500 pt-1">
-                      Note: The backend independently verifies the actual image bytes after the
-                      issue is created.
-                    </p>
+                <>
+                  <div className="flex flex-col sm:flex-row items-start gap-4 rounded-lg border border-navy-100 bg-navy-50/40 p-3">
+                    <img
+                      src={previewUrl}
+                      alt="Local preview of selected civic issue evidence"
+                      className="w-36 h-28 object-cover rounded-lg border border-navy-200 bg-white shrink-0"
+                    />
+                    <div className="text-xs text-navy-700 space-y-1">
+                      <p className="font-semibold text-navy-900 break-all">{selectedFile.name}</p>
+                      <p>Type: {selectedFile.type}</p>
+                      <p>Size: {(selectedFile.size / 1024).toFixed(1)} KB</p>
+                      <p className="text-[11px] text-navy-500 pt-1">
+                        Note: The backend independently verifies the actual image bytes after the
+                        issue is created.
+                      </p>
+                    </div>
                   </div>
-                </div>
+
+                  <VisualAnalyzerPanel
+                    file={selectedFile}
+                    categories={categories}
+                    selectedCategoryId={categoryId}
+                    selectedAssetClassHint={assetClassHint}
+                    selectedSafetyHazardFlag={safetyHazard}
+                    disabled={isBusy}
+                    onApplyCategory={(nextCategoryId) => {
+                      setCategoryId(nextCategoryId);
+                      setFormErrors((p) => ({ ...p, categoryId: '' }));
+                    }}
+                    onApplyAssetClass={(nextAsset) => {
+                      setAssetClassHint(nextAsset);
+                    }}
+                    onApplySafetyHazard={(nextFlag) => {
+                      setSafetyHazard(nextFlag);
+                    }}
+                    onAcceptAll={({
+                      categoryId: nextCategoryId,
+                      assetClassHint: nextAsset,
+                      safetyHazardFlag: nextFlag,
+                    }) => {
+                      if (nextCategoryId) {
+                        setCategoryId(nextCategoryId);
+                        setFormErrors((p) => ({ ...p, categoryId: '' }));
+                      }
+                      if (nextAsset) {
+                        setAssetClassHint(nextAsset);
+                      }
+                      if (typeof nextFlag === 'boolean') {
+                        setSafetyHazard(nextFlag);
+                      }
+                    }}
+                  />
+                </>
               )}
             </CardContent>
           </Card>

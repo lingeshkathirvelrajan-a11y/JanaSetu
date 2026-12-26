@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
 import { GovPortalNav } from '../../components/GovPortalNav';
+import { CivicPredictionSection } from '../../components/CivicPredictionSection';
 import { Card, CardContent, CardHeader } from '../../components/Card';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -524,6 +525,8 @@ export const GovIntelligencePage: React.FC = () => {
           </Card>
         </div>
       )}
+
+      <CivicPredictionSection />
     </DashboardLayout>
   );
 };
