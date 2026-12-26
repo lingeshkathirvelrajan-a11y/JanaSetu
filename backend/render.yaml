@@ -1,0 +1,45 @@
+# JanaSetu Backend — Render Deployment Blueprint Template
+# Note: When deploying as a Render Blueprint from the repository root, Render looks for
+# `render.yaml` at the repo root (copy this file there or configure the Web Service manually
+# with Root Directory set to `backend`).
+# NEVER place real secrets, passwords, tokens, or live URLs in this file.
+
+services:
+  - type: web
+    name: janasetu-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DEMO_AUTH_ENABLED
+        value: "false"
+      - key: SUPABASE_JWT_AUDIENCE
+        value: authenticated
+      - key: SUPABASE_ALLOW_LEGACY_HS256
+        value: "true"
+      - key: STORAGE_BUCKET_PRIVATE
+        value: janasetu-evidence-private
+      - key: MAX_UPLOAD_MB
+        value: "5"
+      # Set all `sync: false` secrets and environment-specific URLs manually in Render Dashboard:
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false

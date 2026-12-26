@@ -1,0 +1,293 @@
+"""Authentication, profile sync, and dev-only simulated demo login endpoints (Day 4)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.core.errors import AppError
+from app.core.security import (
+    AuthContext,
+    build_auth_context,
+    create_dev_demo_jwt,
+    get_current_claims,
+    get_current_user,
+)
+from app.models.entities import AuditLog, Role, User, UserProfile, UserRole
+from app.schemas.auth import (
+    AuthenticatedUserOut,
+    DemoAccountOut,
+    DemoTokenRequest,
+    DemoTokenResponse,
+    ProfileUpdateRequest,
+    UserRoleOut,
+)
+
+router = APIRouter(tags=["Auth & Profile"])
+
+
+def _to_user_out(ctx: AuthContext) -> AuthenticatedUserOut:
+    return AuthenticatedUserOut(
+        id=ctx.user_id,
+        email=ctx.email,
+        full_name=ctx.full_name,
+        phone=ctx.phone,
+        preferred_language=ctx.preferred_language,
+        is_demo_account=ctx.is_demo_account,
+        roles=[UserRoleOut(**r) for r in ctx.roles],
+        role_codes=ctx.role_codes,
+        permissions=ctx.permissions,
+        auth_source=ctx.auth_source,
+    )
+
+
+@router.get("/me", response_model=AuthenticatedUserOut, summary="Get current authenticated user")
+def get_me(current_user: AuthContext = Depends(get_current_user)) -> AuthenticatedUserOut:
+    return _to_user_out(current_user)
+
+
+@router.patch("/me", response_model=AuthenticatedUserOut, summary="Update current user's profile")
+def update_me(
+    payload: ProfileUpdateRequest,
+    current_user: AuthContext = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AuthenticatedUserOut:
+    profile = db.get(UserProfile, current_user.user_id)
+    if profile is None:
+        raise AppError(code="NOT_FOUND", message="Profile record not found.", status_code=404)
+
+    if payload.full_name is not None:
+        profile.full_name = payload.full_name.strip()
+    if payload.phone is not None:
+        profile.phone = payload.phone.strip() or None
+    if payload.preferred_language is not None:
+        profile.preferred_language = payload.preferred_language
+
+    db.add(
+        AuditLog(
+            actor_id=current_user.user_id,
+            actor_role=current_user.role_codes[0] if current_user.role_codes else None,
+            action="profile.updated",
+            entity_type="user_profiles",
+            entity_id=current_user.user_id,
+            summary_json={"fields": [k for k, v in payload.model_dump(exclude_none=True).items()]},
+        )
+    )
+    db.commit()
+
+    refreshed = db.execute(
+        select(User).where(User.id == current_user.user_id).options(joinedload(User.profile))
+    ).scalar_one()
+    return _to_user_out(build_auth_context(db, refreshed, current_user.auth_source))
+
+
+@router.post(
+    "/auth/sync-profile",
+    response_model=AuthenticatedUserOut,
+    summary="Sync Supabase Auth user into JanaSetu database (citizen role only on self-signup)",
+)
+def sync_profile(
+    payload: ProfileUpdateRequest,
+    claims_and_source: tuple[dict, str] = Depends(get_current_claims),
+    db: Session = Depends(get_db),
+) -> AuthenticatedUserOut:
+    """Create or update local user record for a verified JWT.
+
+    Security Guarantee: Self-registration ALWAYS assigns the `citizen` role only.
+    Elevated government/admin roles cannot be requested through this endpoint.
+    """
+    claims, auth_source = claims_and_source
+    try:
+        user_uuid = uuid.UUID(str(claims["sub"]))
+    except (ValueError, KeyError) as exc:
+        raise AppError(code="INVALID_TOKEN_SUBJECT", message="Invalid JWT subject.", status_code=401) from exc
+
+    email = str(claims.get("email") or "").strip().lower()
+    if not email:
+        raise AppError(code="MISSING_EMAIL_CLAIM", message="JWT must include an email claim.", status_code=400)
+
+    user = db.execute(
+        select(User).where(User.id == user_uuid).options(joinedload(User.profile))
+    ).scalar_one_or_none()
+
+    now = datetime.now(timezone.utc)
+    if user is None:
+        # Guard against an email already owned by a different user ID (no silent account takeover).
+        existing_email_owner = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+        if existing_email_owner is not None:
+            raise AppError(
+                code="EMAIL_ALREADY_REGISTERED",
+                message="An account with this email is already linked to a different user identity.",
+                status_code=409,
+            )
+
+        user = User(id=user_uuid, email=email, is_active=True, is_demo_account=False, last_login_at=now)
+        db.add(user)
+        db.flush()
+
+        meta_name = (claims.get("user_metadata") or {}).get("full_name")
+        display_name = (payload.full_name or meta_name or email.split("@")[0]).strip()
+        db.add(
+            UserProfile(
+                user_id=user.id,
+                full_name=display_name[:150],
+                phone=payload.phone.strip() if payload.phone else None,
+                preferred_language=payload.preferred_language or "en",
+            )
+        )
+
+        citizen_role = db.execute(select(Role).where(Role.code == "citizen")).scalar_one_or_none()
+        if citizen_role is None:
+            raise AppError(code="ROLE_SEED_MISSING", message="Database roles are not seeded.", status_code=500)
+        db.add(UserRole(user_id=user.id, role_id=citizen_role.id, is_active=True))
+        db.add(
+            AuditLog(
+                actor_id=user.id,
+                actor_role="citizen",
+                action="user.registered_synced",
+                entity_type="users",
+                entity_id=user.id,
+                summary_json={"auth_source": auth_source},
+            )
+        )
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            # Handle concurrent first-login sync requests safely without creating duplicates.
+            db.rollback()
+            existing = db.execute(
+                select(User).where(User.id == user_uuid).options(joinedload(User.profile))
+            ).scalar_one_or_none()
+            if existing is None:
+                raise AppError(
+                    code="SYNC_CONFLICT",
+                    message="Profile synchronization conflicted with an existing account record.",
+                    status_code=409,
+                ) from exc
+            if not existing.is_active:
+                raise AppError(
+                    code="ACCOUNT_DISABLED",
+                    message="This account has been deactivated.",
+                    status_code=403,
+                ) from exc
+            return _to_user_out(build_auth_context(db, existing, auth_source))
+    else:
+        if not user.is_active:
+            raise AppError(
+                code="ACCOUNT_DISABLED",
+                message="This account has been deactivated.",
+                status_code=403,
+            )
+        user.last_login_at = now
+        if user.profile is None:
+            meta_name = (claims.get("user_metadata") or {}).get("full_name")
+            display_name = (payload.full_name or meta_name or email.split("@")[0]).strip()
+            db.add(
+                UserProfile(
+                    user_id=user.id,
+                    full_name=display_name[:150],
+                    phone=payload.phone.strip() if payload.phone else None,
+                    preferred_language=payload.preferred_language or "en",
+                )
+            )
+        else:
+            if payload.full_name:
+                user.profile.full_name = payload.full_name.strip()
+            if payload.preferred_language:
+                user.profile.preferred_language = payload.preferred_language
+        db.commit()
+
+    refreshed = db.execute(
+        select(User).where(User.id == user_uuid).options(joinedload(User.profile))
+    ).scalar_one()
+    return _to_user_out(build_auth_context(db, refreshed, auth_source))
+
+
+@router.get("/auth/demo-accounts", response_model=list[DemoAccountOut])
+def list_demo_accounts(db: Session = Depends(get_db)) -> list[DemoAccountOut]:
+    """List simulated prototype accounts ONLY when dev-mode demo auth is enabled."""
+    settings = get_settings()
+    if not settings.effective_demo_auth_enabled:
+        raise AppError(
+            code="DEMO_AUTH_DISABLED",
+            message="Simulated demo accounts are disabled in this environment.",
+            status_code=404,
+        )
+
+    users = db.execute(
+        select(User)
+        .where(User.is_demo_account.is_(True), User.is_active.is_(True))
+        .options(
+            joinedload(User.profile),
+            joinedload(User.role_assignments).joinedload(UserRole.role),
+            joinedload(User.role_assignments).joinedload(UserRole.region),
+            joinedload(User.role_assignments).joinedload(UserRole.department),
+        )
+        .order_by(User.email.asc())
+    ).unique().scalars().all()
+
+    results: list[DemoAccountOut] = []
+    for u in users:
+        assignment = next((ra for ra in u.role_assignments if ra.is_active), None)
+        if not assignment:
+            continue
+        scope_parts = []
+        if assignment.department:
+            scope_parts.append(assignment.department.name_en)
+        if assignment.region:
+            scope_parts.append(assignment.region.name_en)
+        results.append(
+            DemoAccountOut(
+                email=u.email,
+                full_name=u.profile.full_name if u.profile else u.email,
+                role_code=assignment.role.code,
+                role_label=assignment.role.name_en,
+                scope_label=" • ".join(scope_parts) or "Global",
+                description=assignment.role.description or "Simulated prototype account",
+            )
+        )
+    return results
+
+
+@router.post("/auth/demo-token", response_model=DemoTokenResponse)
+def issue_demo_token(payload: DemoTokenRequest, db: Session = Depends(get_db)) -> DemoTokenResponse:
+    """Issue a real signed HS256 dev JWT for a seeded simulated demo account ONLY.
+
+    Strictly returns 404 in production or when DEMO_AUTH_ENABLED=false.
+    """
+    settings = get_settings()
+    if not settings.effective_demo_auth_enabled:
+        raise AppError(
+            code="DEMO_AUTH_DISABLED",
+            message="Simulated demo authentication is disabled in this environment.",
+            status_code=404,
+        )
+
+    user = db.execute(
+        select(User)
+        .where(User.email == payload.email.lower(), User.is_demo_account.is_(True), User.is_active.is_(True))
+        .options(joinedload(User.profile))
+    ).scalar_one_or_none()
+    if user is None:
+        raise AppError(
+            code="DEMO_ACCOUNT_NOT_FOUND",
+            message="Requested simulated demo account was not found.",
+            status_code=404,
+        )
+
+    ctx = build_auth_context(db, user, "demo_local")
+    ttl = 3600
+    token = create_dev_demo_jwt(user, ctx.role_codes, ttl_seconds=ttl)
+    return DemoTokenResponse(
+        access_token=token,
+        expires_in=ttl,
+        user=_to_user_out(ctx),
+        warning="SIMULATED LOCAL DEV TOKEN ONLY — Disabled automatically in production.",
+    )
